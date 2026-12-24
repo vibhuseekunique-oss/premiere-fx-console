@@ -1,74 +1,153 @@
 import {
+  addAlias,
+  isFavorite,
+  loadFxConfig,
+  saveFxConfig,
+  toggleFavorite,
+  type FxConfig,
+} from "../config/fxConfig";
+import {
   applyVideoEffectMatchName,
   listVideoEffectMatchNames,
 } from "../premiere/effects";
 import { getActiveProject, getActiveSequence } from "../premiere/host";
+import {
+  buildEffectRows,
+  flattenSections,
+  partitionFxResults,
+  type EffectRow,
+  type FxConsoleSections,
+} from "./searchIndex";
 
-const MAX_VISIBLE = 40;
-
-function normalizeQuery(q: string): string {
-  return q.trim().toLowerCase();
-}
-
-function scoreEffect(name: string, query: string): number {
-  const lower = name.toLowerCase();
-  if (!query) return 0;
-  if (lower === query) return 100;
-  if (lower.startsWith(query)) return 80;
-  if (lower.includes(query)) return 50;
-  const tokens = query.split(/\s+/).filter(Boolean);
-  if (tokens.every((t) => lower.includes(t))) return 40;
-  return 0;
-}
+const MAX_OTHERS = 40;
 
 export function mountFxConsole(root: Document): void {
   const searchInput = root.getElementById("fx-search") as HTMLInputElement;
   const resultsEl = root.getElementById("fx-results") as HTMLUListElement;
   const statusEl = root.getElementById("status-text") as HTMLSpanElement;
 
-  let allEffects: string[] = [];
-  let filtered: string[] = [];
+  let config: FxConfig = { version: 1, favorites: [], aliases: [] };
+  let rows: EffectRow[] = [];
+  let sections: FxConsoleSections = { favorites: [], others: [] };
+  let selectable: EffectRow[] = [];
   let activeIndex = 0;
 
   const setStatus = (text: string) => {
     statusEl.textContent = text;
   };
 
+  const persistConfig = async () => {
+    await saveFxConfig(config);
+  };
+
+  const appendRow = (row: EffectRow, indexInSelectable: number) => {
+    const li = root.createElement("li");
+    li.className = "fx-row";
+    if (indexInSelectable === activeIndex) li.classList.add("active");
+    li.dataset.matchName = row.matchName;
+
+    const pin = root.createElement("button");
+    pin.type = "button";
+    pin.className = row.isFavorite ? "pin pinned" : "pin";
+    pin.title = row.isFavorite ? "Unpin favorite" : "Pin favorite";
+    pin.textContent = row.isFavorite ? "★" : "☆";
+    pin.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void toggleFavoriteRow(row.matchName);
+    });
+
+    const body = root.createElement("div");
+    body.className = "fx-row-body";
+
+    const title = root.createElement("p");
+    title.className = "fx-row-title";
+    title.textContent = row.title;
+
+    body.appendChild(title);
+    if (row.subtitle) {
+      const sub = root.createElement("p");
+      sub.className = "fx-row-sub";
+      sub.textContent = row.subtitle;
+      body.appendChild(sub);
+    }
+
+    const aliasBtn = root.createElement("button");
+    aliasBtn.type = "button";
+    aliasBtn.className = "alias-btn";
+    aliasBtn.title = "Add nickname (alias)";
+    aliasBtn.textContent = "+";
+    aliasBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void promptAlias(row.matchName);
+    });
+
+    li.appendChild(pin);
+    li.appendChild(body);
+    li.appendChild(aliasBtn);
+
+    li.addEventListener("mousedown", (e) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      e.preventDefault();
+      void applyEffect(row.matchName);
+    });
+
+    resultsEl.appendChild(li);
+  };
+
+  const appendSectionHeader = (label: string, extraClass?: string) => {
+    const li = root.createElement("li");
+    li.className = `fx-section-label${extraClass ? ` ${extraClass}` : ""}`;
+    li.textContent = label;
+    li.setAttribute("aria-hidden", "true");
+    resultsEl.appendChild(li);
+  };
+
   const render = () => {
     resultsEl.replaceChildren();
-    const slice = filtered.slice(0, MAX_VISIBLE);
-    slice.forEach((name, i) => {
-      const li = root.createElement("li");
-      li.textContent = name;
-      li.dataset.matchName = name;
-      if (i === activeIndex) li.classList.add("active");
-      li.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        void applyEffect(name);
-      });
-      resultsEl.appendChild(li);
-    });
-    if (filtered.length > MAX_VISIBLE) {
-      setStatus(`${filtered.length} matches — showing first ${MAX_VISIBLE}`);
+    let selectableIdx = 0;
+
+    if (sections.favorites.length > 0) {
+      appendSectionHeader("Favorites");
+      for (const row of sections.favorites) {
+        appendRow(row, selectableIdx);
+        selectableIdx += 1;
+      }
+    }
+
+    if (sections.others.length > 0) {
+      const othersLabel =
+        sections.favorites.length > 0
+          ? searchInput.value.trim()
+            ? "Other matches"
+            : "All effects"
+          : searchInput.value.trim()
+            ? "Matches"
+            : "All effects";
+      appendSectionHeader(othersLabel, sections.favorites.length > 0 ? "fx-section-divider" : undefined);
+      for (const row of sections.others) {
+        appendRow(row, selectableIdx);
+        selectableIdx += 1;
+      }
+    }
+
+    const q = searchInput.value.trim();
+    if (sections.favorites.length === 0 && sections.others.length === 0) {
+      setStatus(q ? "No matches." : "No effects loaded.");
+    } else if (!q && sections.favorites.length > 0) {
+      setStatus(
+        `${sections.favorites.length} favorite(s) · ${sections.others.length} other effect(s) shown`
+      );
     } else {
-      setStatus(`${filtered.length} effect(s)`);
+      setStatus(
+        `${sections.favorites.length + sections.others.length} match(es)`
+      );
     }
   };
 
-  const applyFilter = (query: string) => {
-    const q = normalizeQuery(query);
-    if (!q) {
-      filtered = allEffects.slice(0, MAX_VISIBLE);
-      activeIndex = 0;
-      render();
-      return;
-    }
-    filtered = allEffects
-      .map((name) => ({ name, score: scoreEffect(name, q) }))
-      .filter((row) => row.score > 0)
-      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
-      .map((row) => row.name);
-    activeIndex = 0;
+  const applyFilter = () => {
+    sections = partitionFxResults(rows, searchInput.value, MAX_OTHERS, config.favorites);
+    selectable = flattenSections(sections);
+    activeIndex = Math.min(activeIndex, Math.max(0, selectable.length - 1));
     render();
   };
 
@@ -88,16 +167,49 @@ export function mountFxConsole(root: Document): void {
     setStatus(result.message);
   };
 
-  const applyActive = () => {
-    const name = filtered[activeIndex];
-    if (name) void applyEffect(name);
+  const toggleFavoriteRow = async (matchName: string) => {
+    config = toggleFavorite(config, matchName);
+    await persistConfig();
+    const names = rows.map((r) => r.matchName);
+    rows = buildEffectRows(names, config);
+    applyFilter();
+    setStatus(isFavorite(config, matchName) ? "Pinned." : "Unpinned.");
   };
 
-  searchInput.addEventListener("input", () => applyFilter(searchInput.value));
+  const promptAlias = async (matchName: string) => {
+    const alias = prompt("Short nickname (alias) for this effect:", "");
+    if (alias == null || !alias.trim()) return;
+    const label = prompt("Optional friendly label (leave blank to use effect name):", "") ?? undefined;
+    config = addAlias(config, matchName, alias, label || undefined);
+    await persistConfig();
+    const names = rows.map((r) => r.matchName);
+    rows = buildEffectRows(names, config);
+    searchInput.value = alias.trim();
+    applyFilter();
+    setStatus(`Alias "${alias.trim().toLowerCase()}" → ${matchName}`);
+  };
+
+  const applyActive = () => {
+    const row = selectable[activeIndex];
+    if (row) void applyEffect(row.matchName);
+  };
+
+  searchInput.addEventListener("input", () => {
+    activeIndex = 0;
+    applyFilter();
+  });
+
   searchInput.addEventListener("keydown", (e) => {
+    const meta = e.metaKey || e.ctrlKey;
+    if (meta && e.shiftKey && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      const row = selectable[activeIndex];
+      if (row) void toggleFavoriteRow(row.matchName);
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      activeIndex = Math.min(activeIndex + 1, Math.min(filtered.length, MAX_VISIBLE) - 1);
+      activeIndex = Math.min(activeIndex + 1, Math.max(0, selectable.length - 1));
       render();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
@@ -111,11 +223,24 @@ export function mountFxConsole(root: Document): void {
 
   void (async () => {
     try {
-      allEffects = await listVideoEffectMatchNames();
+      const allEffects = await listVideoEffectMatchNames();
       allEffects.sort((a, b) => a.localeCompare(b));
-      filtered = allEffects.slice(0, MAX_VISIBLE);
-      render();
-      setStatus(`Loaded ${allEffects.length} video effects.`);
+      const valid = new Set(allEffects);
+      const loaded = await loadFxConfig(valid);
+      config = loaded.config;
+      if (loaded.warnings.length) {
+        setStatus(loaded.warnings[0]);
+        await saveFxConfig(config);
+      }
+      rows = buildEffectRows(allEffects, config);
+      applyFilter();
+      if (!loaded.warnings.length) {
+        setStatus(
+          config.favorites.length
+            ? `${allEffects.length} effects · ${config.favorites.length} favorites`
+            : `Loaded ${allEffects.length} video effects.`
+        );
+      }
       searchInput.focus();
     } catch (err) {
       setStatus(`Could not load effects: ${String(err)}`);

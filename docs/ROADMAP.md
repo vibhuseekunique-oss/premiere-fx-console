@@ -3,8 +3,8 @@
 ## Phase 1 — Foundation (current)
 
 - [x] Monorepo + UXP TypeScript scaffold (`plugins/premiere-toolkit`)
-- [ ] FX console: fuzzy search over `VideoFilterFactory.getMatchNames()`, apply to selected clip(s)
-- [ ] Preset map: user-defined JSON (`~/.premiere-toolkit/fx-map.json`) — key label → effect match name
+- [x] FX console: fuzzy search over `VideoFilterFactory.getMatchNames()`, apply to selected clip(s)
+- [x] Favorites + aliases (`fx-config.json` in UXP plugin data folder; see `fx-config.example.json`)
 
 ## Phase 2 — Macro binder
 

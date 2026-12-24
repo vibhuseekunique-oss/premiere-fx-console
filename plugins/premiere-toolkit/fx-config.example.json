@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "favorites": [
+    "PR.ADBE Lumetri",
+    "PR.ADBE Gaussian Blur 2"
+  ],
+  "aliases": [
+    {
+      "alias": "grade",
+      "matchName": "PR.ADBE Lumetri",
+      "label": "Grade (Lumetri)"
+    },
+    {
+      "alias": "lg",
+      "matchName": "PR.ADBE Lumetri"
+    },
+    {
+      "alias": "blur",
+      "matchName": "PR.ADBE Gaussian Blur 2"
+    },
+    {
+      "alias": "shrp",
+      "matchName": "PR.ADBE Sharpen",
+      "label": "Sharpen"
+    }
+  ]
+}

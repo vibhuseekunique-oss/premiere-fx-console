@@ -34,6 +34,10 @@ In UDT: **Add Plugin** → select that file → **Load & Watch**.
 - `console.log` from the plugin appears in the UDT debug console.
 - Typecheck: `npm run typecheck` from the repo root.
 
+## FX Console config
+
+Favorites and aliases are stored in **`fx-config.json`** inside the plugin’s UXP data folder (created on first pin or alias). The panel writes this file automatically; see [`fx-config.example.json`](../plugins/premiere-toolkit/fx-config.example.json) for the schema.
+
 ## 5. Type definitions
 
 Runtime module: `require("premierepro")` inside Premiere only.  

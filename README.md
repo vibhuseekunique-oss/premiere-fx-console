@@ -36,6 +36,20 @@ npm run build
 2. **Load** or **Load & Watch** (use `npm run dev` while editing TypeScript).
 3. In Premiere: **Window → UXP Plugins → Premiere Toolkit**.
 
+## FX Console — favorites and aliases
+
+| Action | How |
+| :--- | :--- |
+| Search | Type effect name, friendly label, or alias |
+| Apply | Enter or click a row (with clip(s) selected on the timeline) |
+| Pin favorite | Click ☆ or **⌘⇧F** on the highlighted row |
+| Add alias | Click **+** on a row; set a short nickname (e.g. `grade`, `lg`) |
+| Empty search | Shows pinned favorites first, then other effects |
+
+Settings are saved automatically to the plugin **data folder** as `fx-config.json` (UXP `getDataFolder()` — persists across sessions).
+
+Example structure: [`plugins/premiere-toolkit/fx-config.example.json`](plugins/premiere-toolkit/fx-config.example.json). Match names vary by Premiere install; pin and alias in the panel, or edit JSON after validating names from search.
+
 Official references: [Premiere UXP docs](https://developer.adobe.com/premiere-pro/uxp/) · [Adobe sample repo](https://github.com/AdobeDocs/uxp-premiere-pro-samples).
 
 ## Context7
