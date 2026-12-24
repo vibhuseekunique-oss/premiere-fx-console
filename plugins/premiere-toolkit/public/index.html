@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Premiere Toolkit</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./index.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <h1>FX Console</h1>
+      <p class="hint">Select a clip on the timeline, search, Enter to apply.</p>
+    </header>
+
+    <input
+      id="fx-search"
+      type="search"
+      placeholder="Search effects (match name)…"
+      autocomplete="off"
+      spellcheck="false"
+    />
+
+    <ul id="fx-results" role="listbox" aria-label="Effect results"></ul>
+
+    <footer class="status">
+      <span id="status-text">Loading effects…</span>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "premiere-pro-tools",
+  "private": true,
+  "description": "Custom UXP tooling for Adobe Premiere Pro — FX console, macros, transcript editing",
+  "workspaces": [
+    "plugins/*",
+    "services/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@vibhu/premiere-toolkit",
+    "dev": "npm run dev --workspace=@vibhu/premiere-toolkit",
+    "typecheck": "npm run typecheck --workspace=@vibhu/premiere-toolkit"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
