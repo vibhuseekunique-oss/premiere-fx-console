@@ -4,7 +4,7 @@ Improvements that make the launcher feel like Premiere’s Effects panel, not a 
 
 ## Display names (video)
 
-The console loads **`VideoFilterFactory.getDisplayNames()`** alongside match names and shows the **localized effect name** in each row. The internal match name (e.g. `PR.ADBE Lumetri`) appears as the subtitle when it differs from the UI label.
+The console loads **`VideoFilterFactory.getDisplayNames()`** alongside match names and shows the **localized effect name** in each row. The internal match name (e.g. `PR.ADBE Lumetri`) is not shown, but searching for it still works.
 
 Audio effects already use display names from Premiere.
 
@@ -39,7 +39,7 @@ Change these only if you know your chain layout differs (rare).
 ```
 
 - Shown under **Presets** when the search box is empty (or when the query matches the label).
-- Badge **♯** — click or Enter to apply the full stack.
+- Violet **layers** icon — click or Enter to apply the full stack.
 - Edit presets in `fx-config.json` in the plugin data folder (Settings UI later).
 
 ## Config version

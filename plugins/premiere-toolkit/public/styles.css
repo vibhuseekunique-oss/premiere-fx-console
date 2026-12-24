@@ -1,158 +1,207 @@
+/*
+ * UXP is not a full browser: no transitions, no text-transform, no `font`
+ * shorthand, and Premiere does not provide the --uxp-host-* theme variables.
+ * Spacing uses margins rather than `gap` for the same reason.
+ */
+
+:root {
+  --surface: #1b1b1d;
+  --line: #333338;
+  --text: #ededee;
+  --muted: #9a9aa0;
+  --row-hover: #252528;
+  --row-active: #333338;
+  --pinned: #f5c542;
+  --video: #2f74e0;
+  --audio: #1f8a5b;
+  --preset: #8250d8;
+  --key: #333338;
+}
+
+@media (prefers-color-scheme: light), (prefers-color-scheme: lightest) {
+  :root {
+    --surface: #f7f7f8;
+    --line: #d5d5da;
+    --text: #1c1c1f;
+    --muted: #5c5c63;
+    --row-hover: #ececef;
+    --row-active: #e1e1e6;
+    --pinned: #8f5e00;
+    --key: #e1e1e6;
+  }
+}
+
 body {
   margin: 0;
-  padding: 12px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   height: 100vh;
   box-sizing: border-box;
-  color: var(--uxp-host-text-color, #e8e8e8);
-  background: var(--uxp-host-background-color, #323232);
+  color: var(--text);
+  background-color: var(--surface);
   font-family: adobe-clean, "Source Sans Pro", sans-serif;
   font-size: 13px;
 }
 
-.header h1 {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
+/*
+ * Search. UXP draws its own box around a native input and only partly honours
+ * CSS on it, so the bar supplies the spacing and line, and the input's own box
+ * is painted in the surface colour.
+ */
+
+.search-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  box-sizing: border-box;
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--line);
 }
 
-.hint {
-  margin: 0;
-  opacity: 0.75;
-  font-size: 11px;
-  line-height: 1.35;
+.search-icon {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
 }
 
 #fx-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
   box-sizing: border-box;
-  padding: 8px 10px;
-  border-radius: 4px;
-  border: 1px solid #5a5a5a;
-  background: #262626;
-  color: inherit;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid var(--surface);
+  border-radius: 0;
+  outline: none;
+  background-color: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 16px;
 }
 
-#fx-results {
+#fx-search:hover,
+#fx-search:focus {
+  border: 1px solid var(--surface);
+  background-color: var(--surface);
+}
+
+#fx-search::placeholder {
+  color: var(--muted);
+}
+
+/* Nickname bar: opened by right-clicking an effect. */
+
+.alias-bar {
+  flex-shrink: 0;
+  display: none;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background-color: var(--row-hover);
+}
+
+.alias-bar.open {
+  display: block;
+}
+
+.alias-label {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alias-form {
+  display: flex;
+  align-items: center;
+}
+
+#alias-input {
   flex: 1;
-  overflow: auto;
+  min-width: 0;
+  height: 28px;
+  box-sizing: border-box;
   margin: 0;
-  padding: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: none;
+  background-color: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+#alias-input:focus {
+  border: 1px solid var(--video);
+}
+
+.alias-action {
+  flex-shrink: 0;
+  margin-left: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.alias-action:hover {
+  color: var(--text);
+}
+
+/* Results */
+
+#fx-results {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 8px 8px;
   list-style: none;
-  border: 1px solid #5a5a5a;
-  border-radius: 4px;
 }
 
 .fx-section-label {
-  padding: 6px 10px 4px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.7;
-  background: #2a2a2a;
-  border-bottom: 1px solid #404040;
+  padding: 12px 8px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
   list-style: none;
   pointer-events: none;
   user-select: none;
 }
 
 .fx-section-label.fx-section-divider {
-  margin-top: 0;
-  border-top: 2px solid #5a5a5a;
-  padding-top: 8px;
+  padding-top: 16px;
 }
 
 .fx-row {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 6px 8px;
-  border-bottom: 1px solid #404040;
+  align-items: center;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 4px 6px 4px 8px;
+  border-radius: 8px;
   cursor: default;
 }
 
-.fx-row:last-child {
-  border-bottom: none;
+.fx-row:hover {
+  background-color: var(--row-hover);
 }
 
 .fx-row.active {
-  background: #0d66d0;
-  color: #fff;
-}
-
-.fx-row.active .fx-row-sub {
-  opacity: 0.9;
-}
-
-.kind-badge {
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  margin-top: 4px;
-  border-radius: 3px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  opacity: 0.85;
-}
-
-.kind-badge.kind-video {
-  background: #3d5a80;
-}
-
-.kind-badge.kind-audio {
-  background: #5a3d80;
-}
-
-.kind-badge.kind-preset {
-  background: #5c4d7d;
-  font-size: 12px;
-}
-
-.pin.pin-disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.pin.pin-disabled:hover {
-  background: transparent;
-}
-
-.pin,
-.alias-btn {
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 26px;
-}
-
-.pin:hover,
-.alias-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.pin.pinned {
-  color: #f5c542;
-}
-
-.fx-row-body {
-  flex: 1;
-  min-width: 0;
+  background-color: var(--row-active);
 }
 
 .fx-row-title {
-  margin: 0;
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px 0 10px;
   font-size: 13px;
   font-weight: 500;
   overflow: hidden;
@@ -160,22 +209,113 @@ body {
   white-space: nowrap;
 }
 
-.fx-row-sub {
-  margin: 2px 0 0;
-  font-size: 11px;
-  opacity: 0.75;
+.fx-row-detail {
+  flex-shrink: 0;
+  max-width: 45%;
+  margin-right: 6px;
+  color: var(--muted);
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.alias-btn {
-  font-weight: 600;
-  font-size: 16px;
+.fx-row.active .fx-row-detail {
+  color: var(--text);
 }
 
+/* Effect type */
+
+.kind-badge {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.kind-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.kind-badge.kind-video {
+  background-color: var(--video);
+}
+
+.kind-badge.kind-audio {
+  background-color: var(--audio);
+}
+
+.kind-badge.kind-preset {
+  background-color: var(--preset);
+}
+
+/* Pin: an unpinned star only appears on the hovered or selected row. */
+
+.pin {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 26px;
+  text-align: center;
+  visibility: hidden;
+}
+
+.pin.pinned,
+.fx-row:hover .pin,
+.fx-row.active .pin {
+  visibility: visible;
+}
+
+.pin:hover {
+  color: var(--text);
+}
+
+.pin.pinned {
+  color: var(--pinned);
+}
+
+/* Footer: status wraps so error messages are never cut off. */
+
 .status {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
   font-size: 11px;
-  opacity: 0.85;
-  min-height: 1.2em;
+  line-height: 15px;
+}
+
+#status-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.key-hints {
+  flex-shrink: 0;
+  margin-left: 16px;
+  white-space: nowrap;
+}
+
+.key-hint {
+  margin-left: 10px;
+}
+
+.key-hint-key {
+  margin-right: 5px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background-color: var(--key);
+  color: var(--text);
 }

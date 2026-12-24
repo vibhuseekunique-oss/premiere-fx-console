@@ -27,7 +27,13 @@ import {
 } from "./searchIndex";
 import { setFxConsolePanelApi } from "./panelApi";
 
-const MAX_OTHERS = 40;
+const MAX_OTHERS_PER_KIND = 40;
+
+const KIND_LABELS = {
+  video: "Video effect",
+  audio: "Audio effect",
+  preset: "Effect stack preset",
+} as const;
 
 const INIT_ATTR = "data-fx-console-initialized";
 
@@ -40,9 +46,17 @@ export function mountFxConsole(root: Document): void {
   const searchInput = root.getElementById("fx-search") as HTMLInputElement | null;
   const resultsEl = root.getElementById("fx-results") as HTMLUListElement | null;
   const statusEl = root.getElementById("status-text") as HTMLSpanElement | null;
+  const aliasBar = root.getElementById("alias-bar");
+  const aliasLabel = root.getElementById("alias-label");
+  const aliasInput = root.getElementById("alias-input") as HTMLInputElement | null;
+  const aliasSave = root.getElementById("alias-save");
+  const aliasCancel = root.getElementById("alias-cancel");
 
   if (!searchInput || !resultsEl || !statusEl) {
     throw new Error("FX Console markup missing (#fx-search, #fx-results, #status-text).");
+  }
+  if (!aliasBar || !aliasLabel || !aliasInput || !aliasSave || !aliasCancel) {
+    throw new Error("FX Console markup missing (#alias-bar and its fields).");
   }
 
   if (searchInput.getAttribute(INIT_ATTR) === "1") {
@@ -90,74 +104,61 @@ export function mountFxConsole(root: Document): void {
       li.dataset.effectId = row.effectId;
     }
 
-    const kind = root.createElement("span");
-    if (isPresetRow(row)) {
-      kind.className = "kind-badge kind-preset";
-      kind.title = "Effect stack preset";
-      kind.textContent = "♯";
-    } else {
-      kind.className = `kind-badge kind-${row.kind}`;
-      kind.title = row.kind === "audio" ? "Audio effect" : "Video effect";
-      kind.textContent = row.kind === "audio" ? "A" : "V";
-    }
+    const kindName = isPresetRow(row) ? "preset" : row.kind;
+    const badge = root.createElement("div");
+    badge.className = `kind-badge kind-${kindName}`;
+    badge.title = KIND_LABELS[kindName];
+    const icon = root.createElement("img");
+    icon.className = "kind-icon";
+    icon.src = `./icons/kind-${kindName}.svg`;
+    icon.width = 14;
+    icon.height = 14;
+    icon.alt = KIND_LABELS[kindName];
+    badge.appendChild(icon);
 
-    const pin = root.createElement("button");
-    pin.type = "button";
+    const title = root.createElement("div");
+    title.className = "fx-row-title";
+    title.textContent = row.title;
+
+    li.appendChild(badge);
+    li.appendChild(title);
+
     if (isPresetRow(row)) {
-      pin.className = "pin pin-disabled";
-      pin.disabled = true;
-      pin.title = "Presets are edited in fx-config.json";
-      pin.textContent = "·";
+      if (row.subtitle) {
+        const detail = root.createElement("div");
+        detail.className = "fx-row-detail";
+        detail.textContent = row.subtitle;
+        li.appendChild(detail);
+      }
     } else {
+      title.title = "Right-click to add a nickname";
+      li.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        openAliasBar(row);
+      });
+
+      // Not a <button>: UXP draws its own grey pill behind native buttons.
+      const pin = root.createElement("div");
       pin.className = row.isFavorite ? "pin pinned" : "pin";
       pin.title = row.isFavorite ? "Unpin favorite" : "Pin favorite";
+      pin.setAttribute("role", "button");
+      pin.setAttribute("aria-label", pin.title);
       pin.textContent = row.isFavorite ? "★" : "☆";
       pin.addEventListener("click", (e) => {
         e.stopPropagation();
         void toggleFavoriteRow(row.effectId);
       });
+      li.appendChild(pin);
     }
-
-    const body = root.createElement("div");
-    body.className = "fx-row-body";
-
-    const title = root.createElement("p");
-    title.className = "fx-row-title";
-    title.textContent = row.title;
-
-    body.appendChild(title);
-    if (row.subtitle) {
-      const sub = root.createElement("p");
-      sub.className = "fx-row-sub";
-      sub.textContent = row.subtitle;
-      body.appendChild(sub);
-    }
-
-    const aliasBtn = root.createElement("button");
-    aliasBtn.type = "button";
-    aliasBtn.className = "alias-btn";
-    if (isPresetRow(row)) {
-      aliasBtn.disabled = true;
-      aliasBtn.title = "";
-      aliasBtn.textContent = "";
-      aliasBtn.style.visibility = "hidden";
-    } else {
-      aliasBtn.title = "Add nickname (alias)";
-      aliasBtn.textContent = "+";
-      aliasBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        void promptAlias(row.effectId);
-      });
-    }
-
-    li.appendChild(kind);
-    li.appendChild(pin);
-    li.appendChild(body);
-    if (!isPresetRow(row)) li.appendChild(aliasBtn);
 
     li.addEventListener("mousedown", (e) => {
-      if ((e.target as HTMLElement).closest("button")) return;
+      if ((e.target as HTMLElement).closest(".pin")) return;
       e.preventDefault();
+      // Right-click (or Control-click on macOS) must never apply the effect.
+      if (e.button === 2 || e.ctrlKey) {
+        if (!isPresetRow(row)) openAliasBar(row);
+        return;
+      }
       if (isPresetRow(row)) void applyPreset(row.effectIds);
       else void applyEffect(row.effectId);
     });
@@ -196,23 +197,17 @@ export function mountFxConsole(root: Document): void {
       }
     }
 
-    if (sections.others.length > 0) {
-      const othersLabel =
-        sections.favorites.length > 0 || sections.presets.length > 0
-          ? searchInput.value.trim()
-            ? "More results"
-            : "All effects"
-          : searchInput.value.trim()
-            ? "Search results"
-            : "All effects";
-      appendSectionHeader(
-        othersLabel,
-        sections.favorites.length > 0 || sections.presets.length > 0 ? "fx-section-divider" : undefined
-      );
-      for (const row of sections.others) {
-        appendRow(row, selectableIdx);
-        selectableIdx += 1;
+    let previousKind: EffectRow["kind"] | null = null;
+    for (const row of sections.others) {
+      if (row.kind !== previousKind) {
+        appendSectionHeader(
+          row.kind === "audio" ? "Audio effects" : "Video effects",
+          selectableIdx > 0 ? "fx-section-divider" : undefined
+        );
+        previousKind = row.kind;
       }
+      appendRow(row, selectableIdx);
+      selectableIdx += 1;
     }
 
     const q = searchInput.value.trim();
@@ -233,6 +228,24 @@ export function mountFxConsole(root: Document): void {
     }
   };
 
+  /** Re-render after a keyboard move, scrolling only as far as the active row needs. */
+  const renderKeepingActiveVisible = () => {
+    const previousScrollTop = resultsEl.scrollTop;
+    render();
+    resultsEl.scrollTop = activeIndex === 0 ? 0 : previousScrollTop;
+    if (activeIndex === 0) return;
+
+    const activeEl = resultsEl.querySelector(".fx-row.active");
+    if (!activeEl) return;
+    const list = resultsEl.getBoundingClientRect();
+    const active = activeEl.getBoundingClientRect();
+    if (active.top < list.top) {
+      resultsEl.scrollTop -= list.top - active.top;
+    } else if (active.bottom > list.bottom) {
+      resultsEl.scrollTop += active.bottom - list.bottom;
+    }
+  };
+
   let filterFrame = 0;
   const applyFilter = () => {
     if (filterFrame) return;
@@ -242,7 +255,7 @@ export function mountFxConsole(root: Document): void {
       sections = partitionFxResults(
         rows,
         searchInput.value,
-        MAX_OTHERS,
+        MAX_OTHERS_PER_KIND,
         config.favorites,
         presetRows
       );
@@ -296,17 +309,52 @@ export function mountFxConsole(root: Document): void {
     setStatus(isFavorite(config, effectId) ? "Pinned." : "Unpinned.");
   };
 
-  const promptAlias = async (effectId: string) => {
-    const alias = prompt("Short nickname (alias) for this effect:", "");
-    if (alias == null || !alias.trim()) return;
-    const label = prompt("Optional friendly label (leave blank to use effect name):", "") ?? undefined;
-    config = addAlias(config, effectId, alias, label || undefined);
+  /** In-panel form, because UXP's prompt() needs a manifest flag and is unreliable in Premiere. */
+  let aliasTargetId: string | null = null;
+
+  const openAliasBar = (row: EffectRow) => {
+    // Right-click can arrive as both mousedown and contextmenu; keep what was typed.
+    if (aliasTargetId !== row.effectId) {
+      aliasTargetId = row.effectId;
+      aliasInput.value = "";
+      aliasLabel.textContent = row.aliases.length
+        ? `Nickname for ${row.title} (now: ${row.aliases.join(", ")})`
+        : `Nickname for ${row.title}`;
+      aliasBar.classList.add("open");
+    }
+    aliasInput.focus();
+  };
+
+  const closeAliasBar = () => {
+    aliasTargetId = null;
+    aliasBar.classList.remove("open");
+    searchInput.focus();
+  };
+
+  const saveAlias = async () => {
+    const effectId = aliasTargetId;
+    const alias = aliasInput.value.trim();
+    closeAliasBar();
+    if (!effectId || !alias) return;
+    config = addAlias(config, effectId, alias);
     await persistConfig();
     refreshRows();
-    searchInput.value = alias.trim();
+    searchInput.value = alias;
+    activeIndex = 0;
     applyFilter();
-    setStatus(`Alias "${alias.trim().toLowerCase()}" → ${effectId}`);
   };
+
+  aliasInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void saveAlias();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeAliasBar();
+    }
+  });
+  aliasSave.addEventListener("click", () => void saveAlias());
+  aliasCancel.addEventListener("click", closeAliasBar);
 
   const applyActive = () => {
     const row = selectable[activeIndex];
@@ -331,11 +379,11 @@ export function mountFxConsole(root: Document): void {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       activeIndex = Math.min(activeIndex + 1, Math.max(0, selectable.length - 1));
-      render();
+      renderKeepingActiveVisible();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       activeIndex = Math.max(activeIndex - 1, 0);
-      render();
+      renderKeepingActiveVisible();
     } else if (e.key === "Enter") {
       e.preventDefault();
       applyActive();

@@ -134,6 +134,7 @@ function scoreText(text: string, query: string, exact: number, prefix: number, i
 export type FxConsoleSections = {
   favorites: EffectRow[];
   presets: PresetRow[];
+  /** Grouped by kind, in display order. While searching, the best match's group comes first. */
   others: EffectRow[];
 };
 
@@ -184,7 +185,7 @@ export function reorderFavoritesInRows(rows: EffectRow[], favoriteOrder: string[
 export function partitionFxResults(
   rows: EffectRow[],
   query: string,
-  maxOthers: number,
+  maxOthersPerKind: number,
   favoriteOrder: string[],
   presetRows: PresetRow[]
 ): FxConsoleSections {
@@ -196,9 +197,16 @@ export function partitionFxResults(
   const favorites = dedupeRowsByEffectId(
     q ? rankMatchingRows(favOrdered, q, favOrdered.length) : favOrdered
   );
+  const bestMatch = q ? rankMatchingRows(otherRows, q, 1)[0] : undefined;
+  const kindOrder: EffectKind[] =
+    bestMatch?.kind === "audio" ? ["audio", "video"] : ["video", "audio"];
   const others = dedupeRowsByEffectId(
-    rankMatchingRows(otherRows, q, maxOthers).filter(
-      (row) => !favorites.some((f) => f.effectId === row.effectId)
+    kindOrder.flatMap((kind) =>
+      rankMatchingRows(
+        otherRows.filter((row) => row.kind === kind),
+        q,
+        maxOthersPerKind
+      )
     )
   );
 

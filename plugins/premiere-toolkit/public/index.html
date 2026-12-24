@@ -7,25 +7,43 @@
     <script defer src="./index.js"></script>
   </head>
   <body>
-    <header class="header">
-      <h1>FX Console</h1>
-      <p class="hint">
-        Commands: Focus FX Console (⌘⇧K if supported) & Apply Favorite 1–9 — see docs/SHORTCUTS.md
-      </p>
-    </header>
+    <div class="search-bar">
+      <img class="search-icon" src="./icons/search.svg" width="16" height="16" alt="" />
+      <input
+        id="fx-search"
+        type="search"
+        placeholder="Search effects…"
+        aria-label="Search effects, aliases, or match names"
+        title="Commands: Focus FX Console (⌘⇧K if supported) and Apply Favorite 1–9. See docs/SHORTCUTS.md"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
 
-    <input
-      id="fx-search"
-      type="search"
-      placeholder="Search effects, aliases, or match names…"
-      autocomplete="off"
-      spellcheck="false"
-    />
+    <div id="alias-bar" class="alias-bar">
+      <div id="alias-label" class="alias-label"></div>
+      <div class="alias-form">
+        <input
+          id="alias-input"
+          type="text"
+          placeholder="e.g. grade"
+          aria-label="Nickname"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div id="alias-save" class="alias-action" role="button"><span class="key-hint-key">↵</span>Save</div>
+        <div id="alias-cancel" class="alias-action" role="button"><span class="key-hint-key">esc</span>Cancel</div>
+      </div>
+    </div>
 
     <ul id="fx-results" role="listbox" aria-label="Effect results"></ul>
 
     <footer class="status">
       <span id="status-text">Loading effects…</span>
+      <span class="key-hints">
+        <span class="key-hint"><span class="key-hint-key">↑↓</span>Move</span>
+        <span class="key-hint"><span class="key-hint-key">↵</span>Apply</span>
+      </span>
     </footer>
   </body>
 </html>

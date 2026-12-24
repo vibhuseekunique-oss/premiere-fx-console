@@ -43,9 +43,9 @@ npm run build
 | Search | Type effect name, friendly label, or alias |
 | Apply | Enter or click a row (with clip(s) selected on the timeline) |
 | Pin favorite | Click ☆ or **⌘⇧F** on the highlighted row |
-| Add alias | Click **+** on a row; set a short nickname (e.g. `grade`, `lg`) |
+| Add alias | Right-click an effect, type a short nickname (e.g. `grade`, `lg`) and press Enter |
 | Empty search | Shows pinned favorites first, then other effects |
-| Audio / video | Unified search; **V** / **A** badge — apply to selected audio or video clips |
+| Audio / video | Unified search in separate **Video effects** / **Audio effects** sections — apply to selected audio or video clips |
 
 Settings are saved automatically to the plugin **data folder** as `fx-config.json` (UXP `getDataFolder()` — persists across sessions).
 
