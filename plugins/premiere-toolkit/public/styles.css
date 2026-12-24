@@ -9,13 +9,16 @@
   --line: #333338;
   --text: #ededee;
   --muted: #9a9aa0;
-  --row-hover: #252528;
+  --panel: #252528;
   --row-active: #333338;
   --pinned: #f5c542;
   --video: #2f74e0;
   --audio: #1f8a5b;
   --preset: #8250d8;
   --key: #333338;
+  /* Hovered row: the same in both themes. Black on this red is 5.6:1. */
+  --hover-bg: #ff2d20;
+  --hover-text: #000000;
 }
 
 @media (prefers-color-scheme: light), (prefers-color-scheme: lightest) {
@@ -24,7 +27,7 @@
     --line: #d5d5da;
     --text: #1c1c1f;
     --muted: #5c5c63;
-    --row-hover: #ececef;
+    --panel: #ececef;
     --row-active: #e1e1e6;
     --pinned: #8f5e00;
     --key: #e1e1e6;
@@ -67,10 +70,25 @@ body {
   margin-right: 8px;
 }
 
-#fx-search {
+/*
+ * UXP ignores `outline: none` and draws a blue focus ring with black strips
+ * inside the input's edges. The field crops those edges off. The left crop is
+ * only the ring's width, because UXP starts the text right next to it.
+ */
+.search-field {
+  position: relative;
   flex: 1;
   min-width: 0;
-  height: 32px;
+  height: 24px;
+  overflow: hidden;
+}
+
+#fx-search {
+  position: absolute;
+  top: -6px;
+  left: -2px;
+  width: calc(100% + 10px);
+  height: 36px;
   box-sizing: border-box;
   margin: 0;
   padding: 0 4px;
@@ -100,7 +118,7 @@ body {
   display: none;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
-  background-color: var(--row-hover);
+  background-color: var(--panel);
 }
 
 .alias-bar.open {
@@ -190,12 +208,15 @@ body {
   cursor: default;
 }
 
-.fx-row:hover {
-  background-color: var(--row-hover);
-}
-
 .fx-row.active {
   background-color: var(--row-active);
+}
+
+/* After .active, so hovering the selected row turns it red too. */
+.fx-row:hover,
+.fx-row.active:hover {
+  background-color: var(--hover-bg);
+  color: var(--hover-text);
 }
 
 .fx-row-title {
@@ -279,6 +300,20 @@ body {
 
 .pin.pinned {
   color: var(--pinned);
+}
+
+/* Everything inside a hovered row has to stay readable on the red. */
+
+.fx-row:hover .fx-row-title,
+.fx-row:hover .fx-row-detail,
+.fx-row.active:hover .fx-row-detail,
+.fx-row:hover .pin,
+.fx-row:hover .pin.pinned {
+  color: var(--hover-text);
+}
+
+.fx-row:hover .kind-badge {
+  background-color: var(--hover-text);
 }
 
 /* Footer: status wraps so error messages are never cut off. */

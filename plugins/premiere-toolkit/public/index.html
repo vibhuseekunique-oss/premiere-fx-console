@@ -9,15 +9,18 @@
   <body>
     <div class="search-bar">
       <img class="search-icon" src="./icons/search.svg" width="16" height="16" alt="" />
-      <input
-        id="fx-search"
-        type="search"
-        placeholder="Search effects…"
-        aria-label="Search effects, aliases, or match names"
-        title="Commands: Focus FX Console (⌘⇧K if supported) and Apply Favorite 1–9. See docs/SHORTCUTS.md"
-        autocomplete="off"
-        spellcheck="false"
-      />
+      <div class="search-field">
+        <input
+          id="fx-search"
+          type="search"
+          uxp-quiet="true"
+          placeholder="Search effects…"
+          aria-label="Search effects, aliases, or match names"
+          title="Commands: Focus FX Console (⌘⇧K if supported) and Apply Favorite 1–9. See docs/SHORTCUTS.md"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
     </div>
 
     <div id="alias-bar" class="alias-bar">
