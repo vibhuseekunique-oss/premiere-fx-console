@@ -31,11 +31,17 @@ export function validateFxConfig(
   validMatchNames: Set<string>
 ): FxConfigValidation {
   const warnings: string[] = [];
-  const favorites = raw.favorites.filter((name) => {
-    if (validMatchNames.has(name)) return true;
-    warnings.push(`Removed favorite (unknown effect): ${name}`);
-    return false;
-  });
+  const favorites: string[] = [];
+  const seenFavorites = new Set<string>();
+  for (const name of raw.favorites) {
+    if (!validMatchNames.has(name)) {
+      warnings.push(`Removed favorite (unknown effect): ${name}`);
+      continue;
+    }
+    if (seenFavorites.has(name)) continue;
+    seenFavorites.add(name);
+    favorites.push(name);
+  }
 
   const seenAliases = new Set<string>();
   const aliases: FxAlias[] = [];

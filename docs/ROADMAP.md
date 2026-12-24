@@ -9,8 +9,8 @@
 
 ## Phase 2 — Macro binder
 
-- [ ] UXP **command** entrypoints per mapped action
-- [ ] Document Premiere shortcut assignment once supported / via Commands menu
+- [x] UXP **command** entrypoints — Focus FX Console + Apply Favorite 1–9 ([SHORTCUTS.md](./SHORTCUTS.md))
+- [x] Document Premiere keyboard shortcut assignment for commands
 - [ ] Optional: `services/macro-bridge` (localhost WebSocket) for global hotkeys outside panel focus
 
 ## Phase 3 — Transcript agent

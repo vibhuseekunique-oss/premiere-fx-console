@@ -51,6 +51,8 @@ Settings are saved automatically to the plugin **data folder** as `fx-config.jso
 
 Example structure: [`plugins/premiere-toolkit/fx-config.example.json`](plugins/premiere-toolkit/fx-config.example.json). Match names vary by Premiere install; pin and alias in the panel, or edit JSON after validating names from search.
 
+**Keyboard shortcuts:** [docs/SHORTCUTS.md](docs/SHORTCUTS.md) — commands for **Focus FX Console** and **Apply Favorite 1–9** (no panel focus).
+
 Official references: [Premiere UXP docs](https://developer.adobe.com/premiere-pro/uxp/) · [Adobe sample repo](https://github.com/AdobeDocs/uxp-premiere-pro-samples).
 
 ## Context7

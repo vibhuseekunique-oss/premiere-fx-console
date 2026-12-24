@@ -13,14 +13,48 @@ export type EffectCatalog = {
   audioDisplayNames: string[];
 };
 
+const CATALOG_TIMEOUT_MS = 12_000;
+
+async function loadWithTimeout<T>(label: string, loader: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await Promise.race([
+      loader(),
+      new Promise<T>((resolve) => {
+        setTimeout(() => {
+          console.warn(`[Premiere Toolkit] ${label} timed out after ${CATALOG_TIMEOUT_MS}ms`);
+          resolve(fallback);
+        }, CATALOG_TIMEOUT_MS);
+      }),
+    ]);
+  } catch (err) {
+    console.warn(`[Premiere Toolkit] ${label} failed:`, err);
+    return fallback;
+  }
+}
+
 export async function loadEffectCatalog(): Promise<EffectCatalog> {
-  const [videoMatchNames, audioDisplayNames] = await Promise.all([
-    ppro.VideoFilterFactory.getMatchNames(),
-    ppro.AudioFilterFactory.getDisplayNames(),
-  ]);
-  videoMatchNames.sort((a, b) => a.localeCompare(b));
-  audioDisplayNames.sort((a, b) => a.localeCompare(b));
-  return { videoMatchNames, audioDisplayNames };
+  const videoMatchNames = await loadWithTimeout(
+    "Video effect list",
+    () => ppro.VideoFilterFactory.getMatchNames(),
+    []
+  );
+  const audioDisplayNames = await loadWithTimeout(
+    "Audio effect list",
+    () => ppro.AudioFilterFactory.getDisplayNames(),
+    []
+  );
+  const uniqueVideo = [...new Set(videoMatchNames)].sort((a, b) => a.localeCompare(b));
+  const uniqueAudio = [...new Set(audioDisplayNames)].sort((a, b) => a.localeCompare(b));
+  if (uniqueVideo.length !== videoMatchNames.length || uniqueAudio.length !== audioDisplayNames.length) {
+    console.warn(
+      "[Premiere Toolkit] Removed duplicate effect names from catalog:",
+      videoMatchNames.length - uniqueVideo.length,
+      "video,",
+      audioDisplayNames.length - uniqueAudio.length,
+      "audio"
+    );
+  }
+  return { videoMatchNames: uniqueVideo, audioDisplayNames: uniqueAudio };
 }
 
 export function buildValidEffectIdSet(catalog: EffectCatalog): Set<string> {

@@ -2,7 +2,7 @@
   "id": "com.vibhu.premiere-toolkit",
   "name": "Premiere Toolkit",
   "shortname": "ptoolkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "main": "index.html",
   "host": {
     "app": "premierepro",
@@ -52,6 +52,62 @@
           "theme": ["lightest", "light"]
         }
       ]
+    },
+    {
+      "id": "focusFxConsole",
+      "type": "command",
+      "label": {
+        "default": "Focus FX Console"
+      },
+      "shortcut": {
+        "mac": "Cmd+Shift+K",
+        "win": "Ctrl+Shift+K"
+      }
+    },
+    {
+      "id": "applyFavorite1",
+      "type": "command",
+      "label": { "default": "Apply Favorite 1" }
+    },
+    {
+      "id": "applyFavorite2",
+      "type": "command",
+      "label": { "default": "Apply Favorite 2" }
+    },
+    {
+      "id": "applyFavorite3",
+      "type": "command",
+      "label": { "default": "Apply Favorite 3" }
+    },
+    {
+      "id": "applyFavorite4",
+      "type": "command",
+      "label": { "default": "Apply Favorite 4" }
+    },
+    {
+      "id": "applyFavorite5",
+      "type": "command",
+      "label": { "default": "Apply Favorite 5" }
+    },
+    {
+      "id": "applyFavorite6",
+      "type": "command",
+      "label": { "default": "Apply Favorite 6" }
+    },
+    {
+      "id": "applyFavorite7",
+      "type": "command",
+      "label": { "default": "Apply Favorite 7" }
+    },
+    {
+      "id": "applyFavorite8",
+      "type": "command",
+      "label": { "default": "Apply Favorite 8" }
+    },
+    {
+      "id": "applyFavorite9",
+      "type": "command",
+      "label": { "default": "Apply Favorite 9" }
     }
   ],
   "icons": [

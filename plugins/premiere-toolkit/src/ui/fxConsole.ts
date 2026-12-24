@@ -20,13 +20,34 @@ import {
   type EffectRow,
   type FxConsoleSections,
 } from "./searchIndex";
+import { setFxConsolePanelApi } from "./panelApi";
 
 const MAX_OTHERS = 40;
 
+const INIT_ATTR = "data-fx-console-initialized";
+
+export function resetFxConsoleMount(): void {
+  const input = document.getElementById("fx-search") as HTMLInputElement | null;
+  input?.removeAttribute(INIT_ATTR);
+}
+
 export function mountFxConsole(root: Document): void {
-  const searchInput = root.getElementById("fx-search") as HTMLInputElement;
-  const resultsEl = root.getElementById("fx-results") as HTMLUListElement;
-  const statusEl = root.getElementById("status-text") as HTMLSpanElement;
+  const searchInput = root.getElementById("fx-search") as HTMLInputElement | null;
+  const resultsEl = root.getElementById("fx-results") as HTMLUListElement | null;
+  const statusEl = root.getElementById("status-text") as HTMLSpanElement | null;
+
+  if (!searchInput || !resultsEl || !statusEl) {
+    throw new Error("FX Console markup missing (#fx-search, #fx-results, #status-text).");
+  }
+
+  if (searchInput.getAttribute(INIT_ATTR) === "1") {
+    return;
+  }
+  searchInput.setAttribute(INIT_ATTR, "1");
+
+  const clearResultsList = () => {
+    resultsEl.innerHTML = "";
+  };
 
   let config: FxConfig = { version: 1, favorites: [], aliases: [] };
   let catalog: EffectCatalog = { videoMatchNames: [], audioDisplayNames: [] };
@@ -38,6 +59,13 @@ export function mountFxConsole(root: Document): void {
   const setStatus = (text: string) => {
     statusEl.textContent = text;
   };
+
+  setFxConsolePanelApi({
+    focusSearch: () => {
+      searchInput.focus();
+      searchInput.select();
+    },
+  });
 
   const persistConfig = async () => {
     await saveFxConfig(config);
@@ -112,7 +140,7 @@ export function mountFxConsole(root: Document): void {
   };
 
   const render = () => {
-    resultsEl.replaceChildren();
+    clearResultsList();
     let selectableIdx = 0;
 
     if (sections.favorites.length > 0) {
@@ -127,10 +155,10 @@ export function mountFxConsole(root: Document): void {
       const othersLabel =
         sections.favorites.length > 0
           ? searchInput.value.trim()
-            ? "Other matches"
+            ? "More results"
             : "All effects"
           : searchInput.value.trim()
-            ? "Matches"
+            ? "Search results"
             : "All effects";
       appendSectionHeader(othersLabel, sections.favorites.length > 0 ? "fx-section-divider" : undefined);
       for (const row of sections.others) {
@@ -153,11 +181,16 @@ export function mountFxConsole(root: Document): void {
     }
   };
 
+  let filterFrame = 0;
   const applyFilter = () => {
-    sections = partitionFxResults(rows, searchInput.value, MAX_OTHERS, config.favorites);
-    selectable = flattenSections(sections);
-    activeIndex = Math.min(activeIndex, Math.max(0, selectable.length - 1));
-    render();
+    if (filterFrame) return;
+    filterFrame = requestAnimationFrame(() => {
+      filterFrame = 0;
+      sections = partitionFxResults(rows, searchInput.value, MAX_OTHERS, config.favorites);
+      selectable = flattenSections(sections);
+      activeIndex = Math.min(activeIndex, Math.max(0, selectable.length - 1));
+      render();
+    });
   };
 
   const refreshRows = () => {
@@ -244,8 +277,10 @@ export function mountFxConsole(root: Document): void {
       }
       refreshRows();
       applyFilter();
-      if (!loaded.warnings.length) {
-        const total = catalog.videoMatchNames.length + catalog.audioDisplayNames.length;
+      const total = catalog.videoMatchNames.length + catalog.audioDisplayNames.length;
+      if (total === 0) {
+        setStatus("No effects returned. Open a project with a sequence and reload the panel.");
+      } else if (!loaded.warnings.length) {
         setStatus(
           config.favorites.length
             ? `${total} effects (${catalog.audioDisplayNames.length} audio) · ${config.favorites.length} favorites`
@@ -254,6 +289,7 @@ export function mountFxConsole(root: Document): void {
       }
       searchInput.focus();
     } catch (err) {
+      console.error("[Premiere Toolkit] load effects:", err);
       setStatus(`Could not load effects: ${String(err)}`);
     }
   })();

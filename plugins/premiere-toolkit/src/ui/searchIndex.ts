@@ -16,6 +16,17 @@ export function displayMatchName(matchName: string): string {
   return matchName.replace(/^(PR|AE)\.ADBE\s+/i, "").trim() || matchName;
 }
 
+export function dedupeRowsByEffectId(rows: EffectRow[]): EffectRow[] {
+  const seen = new Set<string>();
+  const unique: EffectRow[] = [];
+  for (const row of rows) {
+    if (seen.has(row.effectId)) continue;
+    seen.add(row.effectId);
+    unique.push(row);
+  }
+  return unique;
+}
+
 export function buildEffectRows(catalog: EffectCatalog, config: FxConfig): EffectRow[] {
   const favoriteSet = new Set(config.favorites);
   const rows: EffectRow[] = [];
@@ -29,7 +40,7 @@ export function buildEffectRows(catalog: EffectCatalog, config: FxConfig): Effec
     rows.push(buildRow(effectId, "audio", displayName, config, favoriteSet));
   }
 
-  return rows.sort((a, b) => a.title.localeCompare(b.title));
+  return dedupeRowsByEffectId(rows).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 function buildRow(
@@ -145,8 +156,14 @@ export function partitionFxResults(
   const q = query.trim();
 
   const favOrdered = reorderFavoritesInRows(favoriteRows, favoriteOrder);
-  const favorites = q ? rankMatchingRows(favOrdered, q, favOrdered.length) : favOrdered;
-  const others = rankMatchingRows(otherRows, q, maxOthers);
+  const favorites = dedupeRowsByEffectId(
+    q ? rankMatchingRows(favOrdered, q, favOrdered.length) : favOrdered
+  );
+  const others = dedupeRowsByEffectId(
+    rankMatchingRows(otherRows, q, maxOthers).filter(
+      (row) => !favorites.some((f) => f.effectId === row.effectId)
+    )
+  );
 
   return { favorites, others };
 }
