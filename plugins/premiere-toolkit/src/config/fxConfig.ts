@@ -1,5 +1,6 @@
 export const FX_CONFIG_FILENAME = "fx-config.json";
 
+/** `matchName` holds the effect id: video match name or `audio:Display Name`. */
 export type FxAlias = {
   alias: string;
   matchName: string;

@@ -22,6 +22,11 @@
       "alias": "shrp",
       "matchName": "PR.ADBE Sharpen",
       "label": "Sharpen"
+    },
+    {
+      "alias": "vox",
+      "matchName": "audio:Vocal Enhancer",
+      "label": "Vocal polish"
     }
   ]
 }

@@ -1,8 +1,11 @@
 import type { FxConfig } from "../config/fxConfig";
 import { aliasesForMatch, labelForMatch, normalizeAlias } from "../config/fxConfig";
+import type { EffectCatalog } from "../premiere/effects";
+import { audioEffectId, videoEffectId, type EffectKind } from "../premiere/effectIds";
 
 export type EffectRow = {
-  matchName: string;
+  effectId: string;
+  kind: EffectKind;
   title: string;
   subtitle?: string;
   aliases: string[];
@@ -13,23 +16,51 @@ export function displayMatchName(matchName: string): string {
   return matchName.replace(/^(PR|AE)\.ADBE\s+/i, "").trim() || matchName;
 }
 
-export function buildEffectRows(allMatchNames: string[], config: FxConfig): EffectRow[] {
+export function buildEffectRows(catalog: EffectCatalog, config: FxConfig): EffectRow[] {
   const favoriteSet = new Set(config.favorites);
-  return allMatchNames.map((matchName) => {
-    const aliases = aliasesForMatch(config, matchName);
-    const customLabel = labelForMatch(config, matchName);
-    const title = customLabel || displayMatchName(matchName);
-    let subtitle: string | undefined;
-    if (customLabel) subtitle = matchName;
-    else if (aliases.length > 0) subtitle = `alias: ${aliases.join(", ")}`;
-    return {
-      matchName,
-      title,
-      subtitle,
-      aliases,
-      isFavorite: favoriteSet.has(matchName),
-    };
-  });
+  const rows: EffectRow[] = [];
+
+  for (const matchName of catalog.videoMatchNames) {
+    const effectId = videoEffectId(matchName);
+    rows.push(buildRow(effectId, "video", matchName, config, favoriteSet));
+  }
+  for (const displayName of catalog.audioDisplayNames) {
+    const effectId = audioEffectId(displayName);
+    rows.push(buildRow(effectId, "audio", displayName, config, favoriteSet));
+  }
+
+  return rows.sort((a, b) => a.title.localeCompare(b.title));
+}
+
+function buildRow(
+  effectId: string,
+  kind: EffectKind,
+  primaryLabel: string,
+  config: FxConfig,
+  favoriteSet: Set<string>
+): EffectRow {
+  const aliases = aliasesForMatch(config, effectId);
+  const customLabel = labelForMatch(config, effectId);
+  const title =
+    customLabel || (kind === "video" ? displayMatchName(primaryLabel) : primaryLabel);
+
+  let subtitle: string | undefined;
+  if (customLabel) {
+    subtitle = kind === "video" ? primaryLabel : `audio · ${primaryLabel}`;
+  } else if (aliases.length > 0) {
+    subtitle = `alias: ${aliases.join(", ")}`;
+  } else if (kind === "video") {
+    subtitle = primaryLabel;
+  }
+
+  return {
+    effectId,
+    kind,
+    title,
+    subtitle,
+    aliases,
+    isFavorite: favoriteSet.has(effectId),
+  };
 }
 
 function scoreAlias(alias: string, query: string): number {
@@ -42,25 +73,15 @@ function scoreAlias(alias: string, query: string): number {
   return 0;
 }
 
-function scoreMatchName(matchName: string, query: string): number {
-  const lower = matchName.toLowerCase();
+function scoreText(text: string, query: string, exact: number, prefix: number, includes: number): number {
+  const lower = text.toLowerCase();
   const q = query.toLowerCase();
   if (!q) return 0;
-  if (lower === q) return 100;
-  if (lower.startsWith(q)) return 80;
-  if (lower.includes(q)) return 50;
+  if (lower === q) return exact;
+  if (lower.startsWith(q)) return prefix;
+  if (lower.includes(q)) return includes;
   const tokens = q.split(/\s+/).filter(Boolean);
-  if (tokens.every((t) => lower.includes(t))) return 40;
-  return 0;
-}
-
-function scoreTitle(title: string, query: string): number {
-  const lower = title.toLowerCase();
-  const q = query.toLowerCase();
-  if (!q) return 0;
-  if (lower === q) return 95;
-  if (lower.startsWith(q)) return 75;
-  if (lower.includes(q)) return 45;
+  if (tokens.every((t) => lower.includes(t))) return includes - 5;
   return 0;
 }
 
@@ -72,7 +93,15 @@ export type FxConsoleSections = {
 function scoreRow(row: EffectRow, query: string): number {
   const q = query.trim();
   if (!q) return 1;
-  let score = Math.max(scoreMatchName(row.matchName, q), scoreTitle(row.title, q));
+  let score = Math.max(
+    scoreText(row.effectId, q, 100, 80, 50),
+    scoreText(row.title, q, 95, 75, 45)
+  );
+  if (row.subtitle) {
+    score = Math.max(score, scoreText(row.subtitle, q, 70, 55, 35));
+  }
+  if (q === "audio" && row.kind === "audio") score = Math.max(score, 60);
+  if (q === "video" && row.kind === "video") score = Math.max(score, 60);
   for (const alias of row.aliases) {
     score = Math.max(score, scoreAlias(alias, q));
   }
@@ -93,10 +122,10 @@ function rankMatchingRows(rows: EffectRow[], query: string, maxResults: number):
 }
 
 export function reorderFavoritesInRows(rows: EffectRow[], favoriteOrder: string[]): EffectRow[] {
-  const byName = new Map(rows.map((r) => [r.matchName, r]));
+  const byId = new Map(rows.map((r) => [r.effectId, r]));
   const ordered: EffectRow[] = [];
-  for (const name of favoriteOrder) {
-    const row = byName.get(name);
+  for (const id of favoriteOrder) {
+    const row = byId.get(id);
     if (row?.isFavorite) ordered.push(row);
   }
   for (const row of rows) {
@@ -122,7 +151,6 @@ export function partitionFxResults(
   return { favorites, others };
 }
 
-/** Flat list for keyboard focus (favorites first, then others — no duplicates). */
 export function flattenSections(sections: FxConsoleSections): EffectRow[] {
   return [...sections.favorites, ...sections.others];
 }

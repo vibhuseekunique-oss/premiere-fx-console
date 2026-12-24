@@ -87,6 +87,27 @@ body {
   opacity: 0.9;
 }
 
+.kind-badge {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.kind-badge.kind-video {
+  background: #3d5a80;
+}
+
+.kind-badge.kind-audio {
+  background: #5a3d80;
+}
+
 .pin,
 .alias-btn {
   flex-shrink: 0;

@@ -5,6 +5,7 @@
 - [x] Monorepo + UXP TypeScript scaffold (`plugins/premiere-toolkit`)
 - [x] FX console: fuzzy search over `VideoFilterFactory.getMatchNames()`, apply to selected clip(s)
 - [x] Favorites + aliases (`fx-config.json` in UXP plugin data folder; see `fx-config.example.json`)
+- [x] Audio + video effects in one console (audio ids use `audio:Display Name` prefix)
 
 ## Phase 2 — Macro binder
 

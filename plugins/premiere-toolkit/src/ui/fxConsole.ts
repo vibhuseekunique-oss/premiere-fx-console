@@ -7,8 +7,10 @@ import {
   type FxConfig,
 } from "../config/fxConfig";
 import {
-  applyVideoEffectMatchName,
-  listVideoEffectMatchNames,
+  applyEffectById,
+  buildValidEffectIdSet,
+  loadEffectCatalog,
+  type EffectCatalog,
 } from "../premiere/effects";
 import { getActiveProject, getActiveSequence } from "../premiere/host";
 import {
@@ -27,6 +29,7 @@ export function mountFxConsole(root: Document): void {
   const statusEl = root.getElementById("status-text") as HTMLSpanElement;
 
   let config: FxConfig = { version: 1, favorites: [], aliases: [] };
+  let catalog: EffectCatalog = { videoMatchNames: [], audioDisplayNames: [] };
   let rows: EffectRow[] = [];
   let sections: FxConsoleSections = { favorites: [], others: [] };
   let selectable: EffectRow[] = [];
@@ -44,7 +47,12 @@ export function mountFxConsole(root: Document): void {
     const li = root.createElement("li");
     li.className = "fx-row";
     if (indexInSelectable === activeIndex) li.classList.add("active");
-    li.dataset.matchName = row.matchName;
+    li.dataset.effectId = row.effectId;
+
+    const kind = root.createElement("span");
+    kind.className = `kind-badge kind-${row.kind}`;
+    kind.title = row.kind === "audio" ? "Audio effect" : "Video effect";
+    kind.textContent = row.kind === "audio" ? "A" : "V";
 
     const pin = root.createElement("button");
     pin.type = "button";
@@ -53,7 +61,7 @@ export function mountFxConsole(root: Document): void {
     pin.textContent = row.isFavorite ? "★" : "☆";
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
-      void toggleFavoriteRow(row.matchName);
+      void toggleFavoriteRow(row.effectId);
     });
 
     const body = root.createElement("div");
@@ -78,9 +86,10 @@ export function mountFxConsole(root: Document): void {
     aliasBtn.textContent = "+";
     aliasBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      void promptAlias(row.matchName);
+      void promptAlias(row.effectId);
     });
 
+    li.appendChild(kind);
     li.appendChild(pin);
     li.appendChild(body);
     li.appendChild(aliasBtn);
@@ -88,7 +97,7 @@ export function mountFxConsole(root: Document): void {
     li.addEventListener("mousedown", (e) => {
       if ((e.target as HTMLElement).closest("button")) return;
       e.preventDefault();
-      void applyEffect(row.matchName);
+      void applyEffect(row.effectId);
     });
 
     resultsEl.appendChild(li);
@@ -151,7 +160,11 @@ export function mountFxConsole(root: Document): void {
     render();
   };
 
-  const applyEffect = async (matchName: string) => {
+  const refreshRows = () => {
+    rows = buildEffectRows(catalog, config);
+  };
+
+  const applyEffect = async (effectId: string) => {
     const project = await getActiveProject();
     if (!project) {
       setStatus("No active project.");
@@ -162,36 +175,34 @@ export function mountFxConsole(root: Document): void {
       setStatus("No active sequence.");
       return;
     }
-    setStatus(`Applying ${matchName}…`);
-    const result = await applyVideoEffectMatchName(project, sequence, matchName);
+    setStatus(`Applying…`);
+    const result = await applyEffectById(project, sequence, effectId);
     setStatus(result.message);
   };
 
-  const toggleFavoriteRow = async (matchName: string) => {
-    config = toggleFavorite(config, matchName);
+  const toggleFavoriteRow = async (effectId: string) => {
+    config = toggleFavorite(config, effectId);
     await persistConfig();
-    const names = rows.map((r) => r.matchName);
-    rows = buildEffectRows(names, config);
+    refreshRows();
     applyFilter();
-    setStatus(isFavorite(config, matchName) ? "Pinned." : "Unpinned.");
+    setStatus(isFavorite(config, effectId) ? "Pinned." : "Unpinned.");
   };
 
-  const promptAlias = async (matchName: string) => {
+  const promptAlias = async (effectId: string) => {
     const alias = prompt("Short nickname (alias) for this effect:", "");
     if (alias == null || !alias.trim()) return;
     const label = prompt("Optional friendly label (leave blank to use effect name):", "") ?? undefined;
-    config = addAlias(config, matchName, alias, label || undefined);
+    config = addAlias(config, effectId, alias, label || undefined);
     await persistConfig();
-    const names = rows.map((r) => r.matchName);
-    rows = buildEffectRows(names, config);
+    refreshRows();
     searchInput.value = alias.trim();
     applyFilter();
-    setStatus(`Alias "${alias.trim().toLowerCase()}" → ${matchName}`);
+    setStatus(`Alias "${alias.trim().toLowerCase()}" → ${effectId}`);
   };
 
   const applyActive = () => {
     const row = selectable[activeIndex];
-    if (row) void applyEffect(row.matchName);
+    if (row) void applyEffect(row.effectId);
   };
 
   searchInput.addEventListener("input", () => {
@@ -204,7 +215,7 @@ export function mountFxConsole(root: Document): void {
     if (meta && e.shiftKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
       const row = selectable[activeIndex];
-      if (row) void toggleFavoriteRow(row.matchName);
+      if (row) void toggleFavoriteRow(row.effectId);
       return;
     }
     if (e.key === "ArrowDown") {
@@ -223,22 +234,22 @@ export function mountFxConsole(root: Document): void {
 
   void (async () => {
     try {
-      const allEffects = await listVideoEffectMatchNames();
-      allEffects.sort((a, b) => a.localeCompare(b));
-      const valid = new Set(allEffects);
+      catalog = await loadEffectCatalog();
+      const valid = buildValidEffectIdSet(catalog);
       const loaded = await loadFxConfig(valid);
       config = loaded.config;
       if (loaded.warnings.length) {
         setStatus(loaded.warnings[0]);
         await saveFxConfig(config);
       }
-      rows = buildEffectRows(allEffects, config);
+      refreshRows();
       applyFilter();
       if (!loaded.warnings.length) {
+        const total = catalog.videoMatchNames.length + catalog.audioDisplayNames.length;
         setStatus(
           config.favorites.length
-            ? `${allEffects.length} effects · ${config.favorites.length} favorites`
-            : `Loaded ${allEffects.length} video effects.`
+            ? `${total} effects (${catalog.audioDisplayNames.length} audio) · ${config.favorites.length} favorites`
+            : `Loaded ${total} effects (${catalog.videoMatchNames.length} video, ${catalog.audioDisplayNames.length} audio).`
         );
       }
       searchInput.focus();
