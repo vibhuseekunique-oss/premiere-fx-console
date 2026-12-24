@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "favorites": [
     "PR.ADBE Lumetri",
     "PR.ADBE Gaussian Blur 2"
@@ -11,22 +11,25 @@
       "label": "Grade (Lumetri)"
     },
     {
-      "alias": "lg",
-      "matchName": "PR.ADBE Lumetri"
-    },
-    {
       "alias": "blur",
       "matchName": "PR.ADBE Gaussian Blur 2"
-    },
-    {
-      "alias": "shrp",
-      "matchName": "PR.ADBE Sharpen",
-      "label": "Sharpen"
     },
     {
       "alias": "vox",
       "matchName": "audio:Vocal Enhancer",
       "label": "Vocal polish"
+    }
+  ],
+  "apply": {
+    "videoInsertIndex": 2,
+    "audioInsertIndex": 2
+  },
+  "presets": [
+    {
+      "id": "basic-grade",
+      "label": "Basic grade stack",
+      "description": "Lumetri + light sharpen",
+      "effectIds": ["PR.ADBE Lumetri", "PR.ADBE Sharpen"]
     }
   ]
 }

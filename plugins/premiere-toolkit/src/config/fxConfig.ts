@@ -1,3 +1,6 @@
+import type { ApplySettings } from "../premiere/applySettings";
+import { DEFAULT_APPLY_SETTINGS, normalizeApplySettings } from "../premiere/applySettings";
+
 export const FX_CONFIG_FILENAME = "fx-config.json";
 
 /** `matchName` holds the effect id: video match name or `audio:Display Name`. */
@@ -7,10 +10,20 @@ export type FxAlias = {
   label?: string;
 };
 
+/** Multi-effect stack applied in one undo step (not .prfpset files — UXP only exports those today). */
+export type FxStackPreset = {
+  id: string;
+  label: string;
+  effectIds: string[];
+  description?: string;
+};
+
 export type FxConfig = {
-  version: 1;
+  version: 2;
   favorites: string[];
   aliases: FxAlias[];
+  apply: ApplySettings;
+  presets: FxStackPreset[];
 };
 
 export type FxConfigValidation = {
@@ -19,7 +32,46 @@ export type FxConfigValidation = {
 };
 
 export function createDefaultConfig(): FxConfig {
-  return { version: 1, favorites: [], aliases: [] };
+  return {
+    version: 2,
+    favorites: [],
+    aliases: [],
+    apply: { ...DEFAULT_APPLY_SETTINGS },
+    presets: [],
+  };
+}
+
+function validatePresets(
+  raw: FxStackPreset[] | undefined,
+  valid: Set<string>,
+  warnings: string[]
+): FxStackPreset[] {
+  if (!raw?.length) return [];
+  const seen = new Set<string>();
+  const presets: FxStackPreset[] = [];
+  for (const entry of raw) {
+    const id = entry?.id?.trim();
+    const label = entry?.label?.trim();
+    if (!id || !label) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const effectIds = (entry.effectIds ?? []).filter((eid) => {
+      if (valid.has(eid)) return true;
+      warnings.push(`Preset "${label}": removed unknown effect ${eid}`);
+      return false;
+    });
+    if (effectIds.length === 0) {
+      warnings.push(`Preset "${label}" has no valid effects; skipped.`);
+      continue;
+    }
+    presets.push({
+      id,
+      label,
+      effectIds,
+      description: entry.description?.trim() || undefined,
+    });
+  }
+  return presets;
 }
 
 export function normalizeAlias(alias: string): string {
@@ -64,11 +116,20 @@ export function validateFxConfig(
     });
   }
 
+  const apply = normalizeApplySettings((raw as FxConfig).apply);
+  const presets = validatePresets((raw as FxConfig).presets, validMatchNames, warnings);
+
   return {
-    config: { version: 1, favorites, aliases },
+    config: { version: 2, favorites, aliases, apply, presets },
     warnings,
   };
 }
+
+type FxConfigV1 = {
+  version: 1;
+  favorites: string[];
+  aliases: FxAlias[];
+};
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const uxp = require("uxp") as typeof import("uxp");
@@ -92,11 +153,15 @@ export async function loadFxConfig(validMatchNames: Set<string>): Promise<FxConf
       const empty = createDefaultConfig();
       return { config: empty, warnings: [] };
     }
-    const parsed = JSON.parse(text) as FxConfig;
-    if (parsed.version !== 1 || !Array.isArray(parsed.favorites) || !Array.isArray(parsed.aliases)) {
+    const parsed = JSON.parse(text) as FxConfig | FxConfigV1;
+    if (
+      (parsed.version !== 1 && parsed.version !== 2) ||
+      !Array.isArray(parsed.favorites) ||
+      !Array.isArray(parsed.aliases)
+    ) {
       return { config: createDefaultConfig(), warnings: ["Config invalid; using defaults."] };
     }
-    return validateFxConfig(parsed, validMatchNames);
+    return validateFxConfig(parsed as FxConfig, validMatchNames);
   } catch {
     return { config: createDefaultConfig(), warnings: [] };
   }

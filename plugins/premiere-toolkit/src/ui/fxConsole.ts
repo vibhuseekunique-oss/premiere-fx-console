@@ -1,5 +1,6 @@
 import {
   addAlias,
+  createDefaultConfig,
   isFavorite,
   loadFxConfig,
   saveFxConfig,
@@ -8,6 +9,7 @@ import {
 } from "../config/fxConfig";
 import {
   applyEffectById,
+  applyEffectStackByIds,
   buildValidEffectIdSet,
   loadEffectCatalog,
   type EffectCatalog,
@@ -15,8 +17,11 @@ import {
 import { getActiveProject, getActiveSequence } from "../premiere/host";
 import {
   buildEffectRows,
+  buildPresetRows,
   flattenSections,
+  isPresetRow,
   partitionFxResults,
+  type ConsoleRow,
   type EffectRow,
   type FxConsoleSections,
 } from "./searchIndex";
@@ -49,11 +54,15 @@ export function mountFxConsole(root: Document): void {
     resultsEl.innerHTML = "";
   };
 
-  let config: FxConfig = { version: 1, favorites: [], aliases: [] };
-  let catalog: EffectCatalog = { videoMatchNames: [], audioDisplayNames: [] };
+  let config: FxConfig = createDefaultConfig();
+  let catalog: EffectCatalog = {
+    videoMatchNames: [],
+    videoDisplayByMatchName: {},
+    audioDisplayNames: [],
+  };
   let rows: EffectRow[] = [];
-  let sections: FxConsoleSections = { favorites: [], others: [] };
-  let selectable: EffectRow[] = [];
+  let sections: FxConsoleSections = { favorites: [], presets: [], others: [] };
+  let selectable: ConsoleRow[] = [];
   let activeIndex = 0;
 
   const setStatus = (text: string) => {
@@ -71,26 +80,43 @@ export function mountFxConsole(root: Document): void {
     await saveFxConfig(config);
   };
 
-  const appendRow = (row: EffectRow, indexInSelectable: number) => {
+  const appendRow = (row: ConsoleRow, indexInSelectable: number) => {
     const li = root.createElement("li");
     li.className = "fx-row";
     if (indexInSelectable === activeIndex) li.classList.add("active");
-    li.dataset.effectId = row.effectId;
+    if (isPresetRow(row)) {
+      li.dataset.presetId = row.presetId;
+    } else {
+      li.dataset.effectId = row.effectId;
+    }
 
     const kind = root.createElement("span");
-    kind.className = `kind-badge kind-${row.kind}`;
-    kind.title = row.kind === "audio" ? "Audio effect" : "Video effect";
-    kind.textContent = row.kind === "audio" ? "A" : "V";
+    if (isPresetRow(row)) {
+      kind.className = "kind-badge kind-preset";
+      kind.title = "Effect stack preset";
+      kind.textContent = "♯";
+    } else {
+      kind.className = `kind-badge kind-${row.kind}`;
+      kind.title = row.kind === "audio" ? "Audio effect" : "Video effect";
+      kind.textContent = row.kind === "audio" ? "A" : "V";
+    }
 
     const pin = root.createElement("button");
     pin.type = "button";
-    pin.className = row.isFavorite ? "pin pinned" : "pin";
-    pin.title = row.isFavorite ? "Unpin favorite" : "Pin favorite";
-    pin.textContent = row.isFavorite ? "★" : "☆";
-    pin.addEventListener("click", (e) => {
-      e.stopPropagation();
-      void toggleFavoriteRow(row.effectId);
-    });
+    if (isPresetRow(row)) {
+      pin.className = "pin pin-disabled";
+      pin.disabled = true;
+      pin.title = "Presets are edited in fx-config.json";
+      pin.textContent = "·";
+    } else {
+      pin.className = row.isFavorite ? "pin pinned" : "pin";
+      pin.title = row.isFavorite ? "Unpin favorite" : "Pin favorite";
+      pin.textContent = row.isFavorite ? "★" : "☆";
+      pin.addEventListener("click", (e) => {
+        e.stopPropagation();
+        void toggleFavoriteRow(row.effectId);
+      });
+    }
 
     const body = root.createElement("div");
     body.className = "fx-row-body";
@@ -110,22 +136,30 @@ export function mountFxConsole(root: Document): void {
     const aliasBtn = root.createElement("button");
     aliasBtn.type = "button";
     aliasBtn.className = "alias-btn";
-    aliasBtn.title = "Add nickname (alias)";
-    aliasBtn.textContent = "+";
-    aliasBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      void promptAlias(row.effectId);
-    });
+    if (isPresetRow(row)) {
+      aliasBtn.disabled = true;
+      aliasBtn.title = "";
+      aliasBtn.textContent = "";
+      aliasBtn.style.visibility = "hidden";
+    } else {
+      aliasBtn.title = "Add nickname (alias)";
+      aliasBtn.textContent = "+";
+      aliasBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        void promptAlias(row.effectId);
+      });
+    }
 
     li.appendChild(kind);
     li.appendChild(pin);
     li.appendChild(body);
-    li.appendChild(aliasBtn);
+    if (!isPresetRow(row)) li.appendChild(aliasBtn);
 
     li.addEventListener("mousedown", (e) => {
       if ((e.target as HTMLElement).closest("button")) return;
       e.preventDefault();
-      void applyEffect(row.effectId);
+      if (isPresetRow(row)) void applyPreset(row.effectIds);
+      else void applyEffect(row.effectId);
     });
 
     resultsEl.appendChild(li);
@@ -151,16 +185,30 @@ export function mountFxConsole(root: Document): void {
       }
     }
 
+    if (sections.presets.length > 0) {
+      appendSectionHeader(
+        "Presets",
+        sections.favorites.length > 0 ? "fx-section-divider" : undefined
+      );
+      for (const row of sections.presets) {
+        appendRow(row, selectableIdx);
+        selectableIdx += 1;
+      }
+    }
+
     if (sections.others.length > 0) {
       const othersLabel =
-        sections.favorites.length > 0
+        sections.favorites.length > 0 || sections.presets.length > 0
           ? searchInput.value.trim()
             ? "More results"
             : "All effects"
           : searchInput.value.trim()
             ? "Search results"
             : "All effects";
-      appendSectionHeader(othersLabel, sections.favorites.length > 0 ? "fx-section-divider" : undefined);
+      appendSectionHeader(
+        othersLabel,
+        sections.favorites.length > 0 || sections.presets.length > 0 ? "fx-section-divider" : undefined
+      );
       for (const row of sections.others) {
         appendRow(row, selectableIdx);
         selectableIdx += 1;
@@ -168,7 +216,11 @@ export function mountFxConsole(root: Document): void {
     }
 
     const q = searchInput.value.trim();
-    if (sections.favorites.length === 0 && sections.others.length === 0) {
+    if (
+      sections.favorites.length === 0 &&
+      sections.presets.length === 0 &&
+      sections.others.length === 0
+    ) {
       setStatus(q ? "No matches." : "No effects loaded.");
     } else if (!q && sections.favorites.length > 0) {
       setStatus(
@@ -176,7 +228,7 @@ export function mountFxConsole(root: Document): void {
       );
     } else {
       setStatus(
-        `${sections.favorites.length + sections.others.length} match(es)`
+        `${sections.favorites.length + sections.presets.length + sections.others.length} match(es)`
       );
     }
   };
@@ -186,7 +238,14 @@ export function mountFxConsole(root: Document): void {
     if (filterFrame) return;
     filterFrame = requestAnimationFrame(() => {
       filterFrame = 0;
-      sections = partitionFxResults(rows, searchInput.value, MAX_OTHERS, config.favorites);
+      const presetRows = buildPresetRows(config.presets, searchInput.value);
+      sections = partitionFxResults(
+        rows,
+        searchInput.value,
+        MAX_OTHERS,
+        config.favorites,
+        presetRows
+      );
       selectable = flattenSections(sections);
       activeIndex = Math.min(activeIndex, Math.max(0, selectable.length - 1));
       render();
@@ -209,7 +268,23 @@ export function mountFxConsole(root: Document): void {
       return;
     }
     setStatus(`Applying…`);
-    const result = await applyEffectById(project, sequence, effectId);
+    const result = await applyEffectById(project, sequence, effectId, config.apply);
+    setStatus(result.message);
+  };
+
+  const applyPreset = async (effectIds: string[]) => {
+    const project = await getActiveProject();
+    if (!project) {
+      setStatus("No active project.");
+      return;
+    }
+    const sequence = await getActiveSequence(project);
+    if (!sequence) {
+      setStatus("No active sequence.");
+      return;
+    }
+    setStatus("Applying preset…");
+    const result = await applyEffectStackByIds(project, sequence, effectIds, config.apply);
     setStatus(result.message);
   };
 
@@ -235,7 +310,9 @@ export function mountFxConsole(root: Document): void {
 
   const applyActive = () => {
     const row = selectable[activeIndex];
-    if (row) void applyEffect(row.effectId);
+    if (!row) return;
+    if (isPresetRow(row)) void applyPreset(row.effectIds);
+    else void applyEffect(row.effectId);
   };
 
   searchInput.addEventListener("input", () => {
@@ -248,7 +325,7 @@ export function mountFxConsole(root: Document): void {
     if (meta && e.shiftKey && e.key.toLowerCase() === "f") {
       e.preventDefault();
       const row = selectable[activeIndex];
-      if (row) void toggleFavoriteRow(row.effectId);
+      if (row && !isPresetRow(row)) void toggleFavoriteRow(row.effectId);
       return;
     }
     if (e.key === "ArrowDown") {

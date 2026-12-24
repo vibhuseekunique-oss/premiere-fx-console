@@ -38,7 +38,7 @@ export async function applyFavoriteSlot(zeroBasedIndex: number): Promise<void> {
     return;
   }
 
-  const result = await applyEffectById(project, sequence, effectId);
+  const result = await applyEffectById(project, sequence, effectId, config.apply);
   await postMessage(result.ok ? `FX Console: ${result.message}` : result.message, !result.ok);
 }
 

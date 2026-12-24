@@ -1,9 +1,12 @@
 import type { FxConfig } from "../config/fxConfig";
 import { aliasesForMatch, labelForMatch, normalizeAlias } from "../config/fxConfig";
 import type { EffectCatalog } from "../premiere/effects";
+import { videoDisplayName } from "../premiere/displayNames";
 import { audioEffectId, videoEffectId, type EffectKind } from "../premiere/effectIds";
+import type { FxStackPreset } from "../config/fxConfig";
 
 export type EffectRow = {
+  rowType: "effect";
   effectId: string;
   kind: EffectKind;
   title: string;
@@ -12,8 +15,38 @@ export type EffectRow = {
   isFavorite: boolean;
 };
 
-export function displayMatchName(matchName: string): string {
-  return matchName.replace(/^(PR|AE)\.ADBE\s+/i, "").trim() || matchName;
+export type PresetRow = {
+  rowType: "preset";
+  presetId: string;
+  title: string;
+  subtitle?: string;
+  effectIds: string[];
+};
+
+export type ConsoleRow = EffectRow | PresetRow;
+
+export function isPresetRow(row: ConsoleRow): row is PresetRow {
+  return row.rowType === "preset";
+}
+
+export function buildPresetRows(presets: FxStackPreset[], query: string): PresetRow[] {
+  const q = query.trim().toLowerCase();
+  return presets
+    .filter((p) => {
+      if (!q) return true;
+      return (
+        p.label.toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q) ||
+        (p.description?.toLowerCase().includes(q) ?? false)
+      );
+    })
+    .map((p) => ({
+      rowType: "preset" as const,
+      presetId: p.id,
+      title: p.label,
+      subtitle: p.description ?? `${p.effectIds.length} effect(s)`,
+      effectIds: p.effectIds,
+    }));
 }
 
 export function dedupeRowsByEffectId(rows: EffectRow[]): EffectRow[] {
@@ -33,11 +66,12 @@ export function buildEffectRows(catalog: EffectCatalog, config: FxConfig): Effec
 
   for (const matchName of catalog.videoMatchNames) {
     const effectId = videoEffectId(matchName);
-    rows.push(buildRow(effectId, "video", matchName, config, favoriteSet));
+    const uiName = videoDisplayName(catalog.videoDisplayByMatchName, matchName);
+    rows.push(buildRow(effectId, "video", uiName, matchName, config, favoriteSet));
   }
   for (const displayName of catalog.audioDisplayNames) {
     const effectId = audioEffectId(displayName);
-    rows.push(buildRow(effectId, "audio", displayName, config, favoriteSet));
+    rows.push(buildRow(effectId, "audio", displayName, displayName, config, favoriteSet));
   }
 
   return dedupeRowsByEffectId(rows).sort((a, b) => a.title.localeCompare(b.title));
@@ -46,25 +80,26 @@ export function buildEffectRows(catalog: EffectCatalog, config: FxConfig): Effec
 function buildRow(
   effectId: string,
   kind: EffectKind,
-  primaryLabel: string,
+  uiLabel: string,
+  idHint: string,
   config: FxConfig,
   favoriteSet: Set<string>
 ): EffectRow {
   const aliases = aliasesForMatch(config, effectId);
   const customLabel = labelForMatch(config, effectId);
-  const title =
-    customLabel || (kind === "video" ? displayMatchName(primaryLabel) : primaryLabel);
+  const title = customLabel || uiLabel;
 
   let subtitle: string | undefined;
   if (customLabel) {
-    subtitle = kind === "video" ? primaryLabel : `audio · ${primaryLabel}`;
+    subtitle = kind === "video" ? idHint : `audio · ${idHint}`;
   } else if (aliases.length > 0) {
     subtitle = `alias: ${aliases.join(", ")}`;
-  } else if (kind === "video") {
-    subtitle = primaryLabel;
+  } else if (kind === "video" && idHint !== uiLabel) {
+    subtitle = idHint;
   }
 
   return {
+    rowType: "effect",
     effectId,
     kind,
     title,
@@ -98,6 +133,7 @@ function scoreText(text: string, query: string, exact: number, prefix: number, i
 
 export type FxConsoleSections = {
   favorites: EffectRow[];
+  presets: PresetRow[];
   others: EffectRow[];
 };
 
@@ -149,7 +185,8 @@ export function partitionFxResults(
   rows: EffectRow[],
   query: string,
   maxOthers: number,
-  favoriteOrder: string[]
+  favoriteOrder: string[],
+  presetRows: PresetRow[]
 ): FxConsoleSections {
   const favoriteRows = rows.filter((r) => r.isFavorite);
   const otherRows = rows.filter((r) => !r.isFavorite);
@@ -165,9 +202,9 @@ export function partitionFxResults(
     )
   );
 
-  return { favorites, others };
+  return { favorites, presets: presetRows, others };
 }
 
-export function flattenSections(sections: FxConsoleSections): EffectRow[] {
-  return [...sections.favorites, ...sections.others];
+export function flattenSections(sections: FxConsoleSections): ConsoleRow[] {
+  return [...sections.favorites, ...sections.presets, ...sections.others];
 }

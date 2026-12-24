@@ -5,11 +5,16 @@ import type {
   VideoClipTrackItem,
 } from "@adobe/premierepro";
 
+import type { ApplySettings } from "./applySettings";
+import { DEFAULT_APPLY_SETTINGS } from "./applySettings";
+import { buildVideoDisplayNameMap } from "./displayNames";
 import { audioEffectId, parseEffectId, videoEffectId } from "./effectIds";
 import { ppro } from "./host";
 
 export type EffectCatalog = {
   videoMatchNames: string[];
+  /** Localized UI names from `VideoFilterFactory.getDisplayNames()`, keyed by match name. */
+  videoDisplayByMatchName: Record<string, string>;
   audioDisplayNames: string[];
 };
 
@@ -33,28 +38,34 @@ async function loadWithTimeout<T>(label: string, loader: () => Promise<T>, fallb
 }
 
 export async function loadEffectCatalog(): Promise<EffectCatalog> {
-  const videoMatchNames = await loadWithTimeout(
-    "Video effect list",
-    () => ppro.VideoFilterFactory.getMatchNames(),
-    []
+  const [videoMatchNamesRaw, videoDisplayNamesRaw, audioDisplayNamesRaw] = await Promise.all([
+    loadWithTimeout("Video effect list", () => ppro.VideoFilterFactory.getMatchNames(), []),
+    loadWithTimeout("Video display names", () => ppro.VideoFilterFactory.getDisplayNames(), []),
+    loadWithTimeout("Audio effect list", () => ppro.AudioFilterFactory.getDisplayNames(), []),
+  ]);
+
+  const firstDisplayByMatch = new Map<string, string>();
+  for (let i = 0; i < videoMatchNamesRaw.length; i += 1) {
+    const match = videoMatchNamesRaw[i];
+    if (firstDisplayByMatch.has(match)) continue;
+    const display =
+      i < videoDisplayNamesRaw.length ? videoDisplayNamesRaw[i] : "";
+    firstDisplayByMatch.set(match, display);
+  }
+  const videoMatchNames = [...firstDisplayByMatch.keys()].sort((a, b) => a.localeCompare(b));
+  const videoDisplayByMatchName = buildVideoDisplayNameMap(
+    videoMatchNames,
+    videoMatchNames.map((m) => firstDisplayByMatch.get(m) ?? m)
   );
-  const audioDisplayNames = await loadWithTimeout(
-    "Audio effect list",
-    () => ppro.AudioFilterFactory.getDisplayNames(),
-    []
-  );
-  const uniqueVideo = [...new Set(videoMatchNames)].sort((a, b) => a.localeCompare(b));
-  const uniqueAudio = [...new Set(audioDisplayNames)].sort((a, b) => a.localeCompare(b));
-  if (uniqueVideo.length !== videoMatchNames.length || uniqueAudio.length !== audioDisplayNames.length) {
+
+  const uniqueAudio = [...new Set(audioDisplayNamesRaw)].sort((a, b) => a.localeCompare(b));
+  if (uniqueAudio.length !== audioDisplayNamesRaw.length) {
     console.warn(
-      "[Premiere Toolkit] Removed duplicate effect names from catalog:",
-      videoMatchNames.length - uniqueVideo.length,
-      "video,",
-      audioDisplayNames.length - uniqueAudio.length,
-      "audio"
+      "[Premiere Toolkit] Removed duplicate audio display names:",
+      audioDisplayNamesRaw.length - uniqueAudio.length
     );
   }
-  return { videoMatchNames: uniqueVideo, audioDisplayNames: uniqueAudio };
+  return { videoMatchNames, videoDisplayByMatchName, audioDisplayNames: uniqueAudio };
 }
 
 export function buildValidEffectIdSet(catalog: EffectCatalog): Set<string> {
@@ -97,7 +108,8 @@ export async function getSelectedAudioClipTrackItems(
 async function applyVideoEffectMatchName(
   project: Project,
   sequence: Sequence,
-  matchName: string
+  matchName: string,
+  insertAt: number
 ): Promise<{ ok: boolean; message: string }> {
   const clips = await getSelectedVideoClipTrackItems(sequence);
   if (clips.length === 0) {
@@ -115,7 +127,6 @@ async function applyVideoEffectMatchName(
 
   project.lockedAccess(() => {
     success = project.executeTransaction((compoundAction) => {
-      const insertAt = 0;
       for (const { chain, component } of prepared) {
         compoundAction.addAction(chain.createInsertComponentAction(component, insertAt));
       }
@@ -135,7 +146,8 @@ async function applyVideoEffectMatchName(
 async function applyAudioEffectDisplayName(
   project: Project,
   sequence: Sequence,
-  displayName: string
+  displayName: string,
+  insertAt: number
 ): Promise<{ ok: boolean; message: string }> {
   const clips = await getSelectedAudioClipTrackItems(sequence);
   if (clips.length === 0) {
@@ -153,7 +165,6 @@ async function applyAudioEffectDisplayName(
 
   project.lockedAccess(() => {
     success = project.executeTransaction((compoundAction) => {
-      const insertAt = 2;
       for (const { chain, component } of prepared) {
         compoundAction.addAction(chain.createInsertComponentAction(component, insertAt));
       }
@@ -173,11 +184,80 @@ async function applyAudioEffectDisplayName(
 export async function applyEffectById(
   project: Project,
   sequence: Sequence,
-  effectId: string
+  effectId: string,
+  apply: ApplySettings = DEFAULT_APPLY_SETTINGS
 ): Promise<{ ok: boolean; message: string }> {
   const { kind, key } = parseEffectId(effectId);
   if (kind === "audio") {
-    return applyAudioEffectDisplayName(project, sequence, key);
+    return applyAudioEffectDisplayName(project, sequence, key, apply.audioInsertIndex);
   }
-  return applyVideoEffectMatchName(project, sequence, key);
+  return applyVideoEffectMatchName(project, sequence, key, apply.videoInsertIndex);
+}
+
+/** Apply several effects in one undo step (same insert index as a single apply, Adobe sample order). */
+export async function applyEffectStackByIds(
+  project: Project,
+  sequence: Sequence,
+  effectIds: string[],
+  apply: ApplySettings = DEFAULT_APPLY_SETTINGS
+): Promise<{ ok: boolean; message: string }> {
+  if (effectIds.length === 0) {
+    return { ok: false, message: "Preset has no effects." };
+  }
+  if (effectIds.length === 1) {
+    return applyEffectById(project, sequence, effectIds[0], apply);
+  }
+
+  const videoClips = await getSelectedVideoClipTrackItems(sequence);
+  const audioClips = await getSelectedAudioClipTrackItems(sequence);
+  const videoPrepared: Array<{ chain: Awaited<ReturnType<VideoClipTrackItem["getComponentChain"]>>; component: Awaited<ReturnType<typeof ppro.VideoFilterFactory.createComponent>> }> = [];
+  const audioPrepared: Array<{ chain: Awaited<ReturnType<AudioClipTrackItem["getComponentChain"]>>; component: Awaited<ReturnType<typeof ppro.AudioFilterFactory.createComponentByDisplayName>> }> = [];
+
+  for (const effectId of effectIds) {
+    const { kind, key } = parseEffectId(effectId);
+    if (kind === "audio") {
+      if (audioClips.length === 0) {
+        return { ok: false, message: "Preset includes audio effects — select audio clip(s)." };
+      }
+      for (const clip of audioClips) {
+        audioPrepared.push({
+          component: await ppro.AudioFilterFactory.createComponentByDisplayName(key, clip),
+          chain: await clip.getComponentChain(),
+        });
+      }
+    } else {
+      if (videoClips.length === 0) {
+        return { ok: false, message: "Preset includes video effects — select video clip(s)." };
+      }
+      for (const clip of videoClips) {
+        videoPrepared.push({
+          component: await ppro.VideoFilterFactory.createComponent(key),
+          chain: await clip.getComponentChain(),
+        });
+      }
+    }
+  }
+
+  let success = false;
+  project.lockedAccess(() => {
+    success = project.executeTransaction((compoundAction) => {
+      for (const { chain, component } of videoPrepared) {
+        compoundAction.addAction(chain.createInsertComponentAction(component, apply.videoInsertIndex));
+      }
+      for (const { chain, component } of audioPrepared) {
+        compoundAction.addAction(chain.createInsertComponentAction(component, apply.audioInsertIndex));
+      }
+    }, `Apply ${effectIds.length} effect preset step(s)`);
+  });
+
+  if (!success) {
+    return { ok: false, message: "Failed to apply preset." };
+  }
+  const clipNote =
+    videoPrepared.length && audioPrepared.length
+      ? "video + audio selection"
+      : videoPrepared.length
+        ? `${videoClips.length} video clip(s)`
+        : `${audioClips.length} audio clip(s)`;
+  return { ok: true, message: `Applied ${effectIds.length} effect(s) to ${clipNote}.` };
 }

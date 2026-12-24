@@ -108,6 +108,20 @@ body {
   background: #5a3d80;
 }
 
+.kind-badge.kind-preset {
+  background: #5c4d7d;
+  font-size: 12px;
+}
+
+.pin.pin-disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pin.pin-disabled:hover {
+  background: transparent;
+}
+
 .pin,
 .alias-btn {
   flex-shrink: 0;
